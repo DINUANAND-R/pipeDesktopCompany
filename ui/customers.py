@@ -13,7 +13,7 @@ class CustomersView(ctk.CTkFrame):
         super().__init__(parent, corner_radius=0, fg_color="transparent")
         
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)
+        self.grid_rowconfigure(2, weight=1)  # Changed from row 1 to row 2
         
         self.create_widgets()
         self.refresh()
@@ -58,9 +58,9 @@ class CustomersView(ctk.CTkFrame):
         )
         refresh_btn.pack(side="left", padx=5)
         
-        # Search
+        # Search - moved to row 1
         search_frame = ctk.CTkFrame(self, fg_color="transparent")
-        search_frame.grid(row=0, column=0, padx=20, pady=(0, 10), sticky="ew")
+        search_frame.grid(row=1, column=0, padx=20, pady=(0, 10), sticky="ew")
         
         self.search_entry = ctk.CTkEntry(
             search_frame,
@@ -80,9 +80,9 @@ class CustomersView(ctk.CTkFrame):
         )
         search_btn.pack(side="left")
         
-        # Scrollable frame
+        # Scrollable frame - moved to row 2
         self.scroll_frame = ctk.CTkScrollableFrame(self)
-        self.scroll_frame.grid(row=1, column=0, padx=20, pady=(0, 20), sticky="nsew")
+        self.scroll_frame.grid(row=2, column=0, padx=20, pady=(0, 20), sticky="nsew")
         self.scroll_frame.grid_columnconfigure(0, weight=1)
     
     def refresh(self):

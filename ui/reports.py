@@ -5,6 +5,7 @@ import customtkinter as ctk
 from tkinter import messagebox
 from database.db_manager import DatabaseManager
 from tkcalendar import DateEntry
+from ui.payment_dialog import PendingInvoicesDialog
 import config
 from datetime import datetime, timedelta
 
@@ -181,6 +182,17 @@ class ReportsView(ctk.CTkFrame):
         )
         self.status_filter.grid(row=0, column=1, padx=10, pady=10, sticky="w")
         self.status_filter.set("All")
+        
+        # Pending Payments button
+        pending_btn = ctk.CTkButton(
+            filter_frame,
+            text="💰 Pending Payments",
+            command=self.show_pending_invoices,
+            height=35,
+            width=180,
+            fg_color=("orange", "darkorange")
+        )
+        pending_btn.grid(row=0, column=2, padx=10, pady=10)
         
         # Invoice list
         self.invoice_scroll = ctk.CTkScrollableFrame(tab)
@@ -415,3 +427,10 @@ class ReportsView(ctk.CTkFrame):
                 anchor="w"
             )
             info_label.pack(padx=10, pady=(0, 10), anchor="w")
+    
+    def show_pending_invoices(self):
+        """Show pending invoices dialog"""
+        dialog = PendingInvoicesDialog(self)
+        self.wait_window(dialog)
+        # Refresh the reports after dialog closes
+        self.refresh()

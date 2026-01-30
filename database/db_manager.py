@@ -44,15 +44,20 @@ class DatabaseManager:
         """Create all tables if they don't exist"""
         self.connect()
         
-        # Pipes table with image support
+        # Pipes/Products table with flexible support
+        # We're keeping the table name 'pipes' for backward compatibility
+        # but extending it to support all products
         self.cursor.execute("""
             CREATE TABLE IF NOT EXISTS pipes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
+                category TEXT DEFAULT 'Pipes',
                 type TEXT NOT NULL,
-                diameter REAL NOT NULL,
-                length REAL NOT NULL,
+                brand TEXT,
+                diameter REAL DEFAULT 0,
+                length REAL DEFAULT 0,
                 material TEXT NOT NULL,
+                specifications TEXT,
                 unit_price REAL NOT NULL,
                 cost_price REAL DEFAULT 0,
                 stock_quantity INTEGER NOT NULL DEFAULT 0,
@@ -61,6 +66,35 @@ class DatabaseManager:
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        
+        # Check if we need to migrate existing table
+        self._check_and_migrate_schema()
+        
+    def _check_and_migrate_schema(self):
+        """Check if existing tables need columns added"""
+        try:
+            # Check pipes table columns
+            self.cursor.execute("PRAGMA table_info(pipes)")
+            columns = [info['name'] for info in self.cursor.fetchall()]
+            
+            # Add category if missing
+            if 'category' not in columns:
+                print("Migrating database: Adding category column...")
+                self.cursor.execute("ALTER TABLE pipes ADD COLUMN category TEXT DEFAULT 'Pipes'")
+            
+            # Add brand if missing
+            if 'brand' not in columns:
+                print("Migrating database: Adding brand column...")
+                self.cursor.execute("ALTER TABLE pipes ADD COLUMN brand TEXT")
+                
+            # Add specifications if missing
+            if 'specifications' not in columns:
+                print("Migrating database: Adding specifications column...")
+                self.cursor.execute("ALTER TABLE pipes ADD COLUMN specifications TEXT")
+                
+        except Exception as e:
+            print(f"Migration warning: {e}")
+
         
         # Customers table
         self.cursor.execute("""
@@ -159,15 +193,19 @@ class DatabaseManager:
     
     # ==================== PIPE OPERATIONS ====================
     
-    def add_pipe(self, name: str, type_: str, diameter: float, length: float, 
-                 material: str, unit_price: float, stock_quantity: int = 0, 
-                 reorder_level: int = 10, image_path: str = "", cost_price: float = 0) -> int:
-        """Add a new pipe to inventory"""
+    def add_pipe(self, name: str, type_: str, diameter: float = 0, length: float = 0, 
+                 material: str = "", unit_price: float = 0, stock_quantity: int = 0, 
+                 reorder_level: int = 10, image_path: str = "", cost_price: float = 0,
+                 category: str = "Pipes", brand: str = "", specifications: str = "") -> int:
+        """Add a new product to inventory"""
         self.cursor.execute("""
             INSERT INTO pipes (name, type, diameter, length, material, unit_price, 
-                             stock_quantity, reorder_level, image_path, cost_price)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (name, type_, diameter, length, material, unit_price, stock_quantity, reorder_level, image_path, cost_price))
+                             stock_quantity, reorder_level, image_path, cost_price,
+                             category, brand, specifications)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (name, type_, diameter, length, material, unit_price, 
+              stock_quantity, reorder_level, image_path, cost_price,
+              category, brand, specifications))
         self.connection.commit()
         return self.cursor.lastrowid
     
@@ -183,9 +221,10 @@ class DatabaseManager:
         return dict(row) if row else None
     
     def update_pipe(self, pipe_id: int, **kwargs) -> bool:
-        """Update pipe information"""
+        """Update product information"""
         allowed_fields = ['name', 'type', 'diameter', 'length', 'material', 
-                         'unit_price', 'stock_quantity', 'reorder_level', 'image_path', 'cost_price']
+                         'unit_price', 'stock_quantity', 'reorder_level', 'image_path', 
+                         'cost_price', 'category', 'brand', 'specifications']
         updates = {k: v for k, v in kwargs.items() if k in allowed_fields}
         
         if not updates:
@@ -209,10 +248,51 @@ class DatabaseManager:
         search_pattern = f"%{search_term}%"
         self.cursor.execute("""
             SELECT * FROM pipes 
-            WHERE name LIKE ? OR type LIKE ? OR material LIKE ?
+            WHERE name LIKE ? OR type LIKE ? OR material LIKE ? OR brand LIKE ? OR category LIKE ?
             ORDER BY name
-        """, (search_pattern, search_pattern, search_pattern))
+        """, (search_pattern, search_pattern, search_pattern, search_pattern, search_pattern))
         return [dict(row) for row in self.cursor.fetchall()]
+
+    def search_pipes_advanced(self, search_term: str = "", category: str = "", brand: str = ""):
+        """Advanced search with category and brand filters"""
+        query = "SELECT * FROM pipes WHERE 1=1"
+        params = []
+        
+        if search_term:
+            query += " AND (name LIKE ? OR type LIKE ? OR material LIKE ? OR description LIKE ?)"
+            search_pattern = f"%{search_term}%"
+            params.extend([search_pattern, search_pattern, search_pattern, search_pattern])
+        
+        if category:
+            query += " AND category = ?"
+            params.append(category)
+        
+        if brand:
+            query += " AND brand = ?"
+            params.append(brand)
+        
+        query += " ORDER BY name"
+        
+        self.cursor.execute(query, params)
+        return [dict(row) for row in self.cursor.fetchall()]
+
+    def get_pipes_by_category(self, category: str):
+        """Get all products by category"""
+        self.cursor.execute("""
+            SELECT * FROM pipes 
+            WHERE category = ?
+            ORDER BY name
+        """, (category,))
+        return [dict(row) for row in self.cursor.fetchall()]
+
+    def get_all_categories(self):
+        """Get list of all categories in use"""
+        self.cursor.execute("""
+            SELECT DISTINCT category FROM pipes 
+            WHERE category IS NOT NULL AND category != ''
+            ORDER BY category
+        """)
+        return [row['category'] for row in self.cursor.fetchall()]
     
     def get_low_stock_pipes(self) -> List[Dict]:
         """Get pipes with low stock (below or at reorder level)"""
@@ -403,6 +483,46 @@ class DatabaseManager:
         """, (payment_status, payment_method, invoice_id))
         self.connection.commit()
         return self.cursor.rowcount > 0
+    
+    def get_pending_invoices(self) -> List[Dict]:
+        """Get all invoices with pending payment"""
+        self.cursor.execute("""
+            SELECT i.*, c.name as customer_name, c.phone as customer_phone
+            FROM invoices i
+            JOIN customers c ON i.customer_id = c.id
+            WHERE i.payment_status = 'Pending'
+            ORDER BY i.date DESC
+        """)
+        return [dict(row) for row in self.cursor.fetchall()]
+    
+    def get_invoice_by_number(self, invoice_number: str) -> Optional[Dict]:
+        """Get invoice by invoice number"""
+        self.cursor.execute("""
+            SELECT i.*, c.name as customer_name, c.phone as customer_phone,
+                   c.email as customer_email, c.address as customer_address
+            FROM invoices i
+            JOIN customers c ON i.customer_id = c.id
+            WHERE i.invoice_number = ?
+        """, (invoice_number,))
+        invoice = self.cursor.fetchone()
+        
+        if not invoice:
+            return None
+        
+        invoice_dict = dict(invoice)
+        
+        # Get invoice items
+        self.cursor.execute("""
+            SELECT ii.*, p.name as pipe_name, p.type as pipe_type, 
+                   p.material, p.diameter, p.length
+            FROM invoice_items ii
+            JOIN pipes p ON ii.pipe_id = p.id
+            WHERE ii.invoice_id = ?
+        """, (invoice_dict['id'],))
+        
+        invoice_dict['items'] = [dict(row) for row in self.cursor.fetchall()]
+        
+        return invoice_dict
     
     def get_invoices_by_date_range(self, start_date: str, end_date: str) -> List[Dict]:
         """Get invoices within a date range"""

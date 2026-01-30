@@ -65,3 +65,47 @@ ALLOWED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif']
 SESSION_TIMEOUT_MINUTES = 60
 PASSWORD_MIN_LENGTH = 6
 ENABLE_AUTHENTICATION = True  # Set to False to disable login
+
+# Product Categories and Options
+PRODUCT_CATEGORIES = {
+    'Pipes': ['PVC', 'CPVC', 'UPVC', 'GI (Galvanized Iron)', 'HDPE', 'PPR'],
+    'Fittings': ['Elbow 90°', 'Elbow 45°', 'Tee', 'Reducer', 'Coupler/Socket', 'Union', 
+                 'End Cap', 'Cross', 'Bend', 'Bush', 'Nipple', 'Flange'],
+    'Valves': ['Ball Valve', 'Gate Valve', 'Non-return Valve (NRV)', 'Check Valve', 
+               'Angle Valve', 'Stop Cock'],
+    'Accessories': ['Pipe Clamp', 'Pipe Hanger', 'Rubber Gasket', 'Washer', 'O-ring', 
+                    'Thread Tape (PTFE)', 'Screws & Fasteners'],
+    'Adhesives': ['PVC Solvent Cement', 'CPVC Glue', 'Thread Sealant', 'Silicone Sealant', 'M-Seal'],
+    'Tanks': ['Water Tank', 'Overhead Tank', 'Underground Tank', 'Float Valve', 'Tank Connector'],
+    'Sanitary': ['Tap/Faucet', 'Shower', 'Health Faucet', 'Sink Pipe', 'Bottle Trap', 
+                 'Floor Trap', 'WC Connector'],
+    'Tools': ['Pipe Cutter', 'Threading Tool', 'Hacksaw', 'Measuring Tape', 'Plumbing Wrench']
+}
+
+# Common Brands
+BRANDS = [
+    'Astral',
+    'Supreme',
+    'Finolex',
+    'Ashirvad',
+    'Prince',
+    'Jain',
+    'Sintex',
+    'Other'
+]
+
+# Standard Pipe/Fitting Sizes
+STANDARD_SIZES = [
+    '½"',
+    '¾"',
+    '1"',
+    '1½"',
+    '2"',
+    '3"',
+    '4"',
+    '6"',
+    'Custom'
+]
+
+# Standard Pipe Lengths (in meters)
+STANDARD_LENGTHS = [3.0, 6.0]

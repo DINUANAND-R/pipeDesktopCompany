@@ -1,12 +1,12 @@
 """
-PDF Invoice Generator for Pipe Inventory & Billing System
+Fixed PDF Invoice Generator for Pipe Inventory & Billing System
 """
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import inch
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.enums import TA_CENTER, TA_RIGHT, TA_LEFT
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from datetime import datetime
 import config
 import os
@@ -95,10 +95,13 @@ class PDFInvoiceGenerator:
             ))
             
             # Format date
-            if isinstance(invoice_data['date'], str):
-                invoice_date = datetime.fromisoformat(invoice_data['date'].replace('Z', '+00:00'))
-            else:
-                invoice_date = invoice_data['date']
+            try:
+                if isinstance(invoice_data.get('date'), str):
+                    invoice_date = datetime.fromisoformat(invoice_data['date'].replace('Z', '+00:00'))
+                else:
+                    invoice_date = invoice_data.get('date', datetime.now())
+            except:
+                invoice_date = datetime.now()
             
             elements.append(Paragraph(
                 f"Date: {invoice_date.strftime(config.DISPLAY_DATE_FORMAT)}", 
@@ -111,7 +114,7 @@ class PDFInvoiceGenerator:
             elements.append(Spacer(1, 0.3*inch))
             
             # Add items table
-            elements.extend(self._create_items_table(invoice_data['items']))
+            elements.extend(self._create_items_table(invoice_data.get('items', [])))
             elements.append(Spacer(1, 0.2*inch))
             
             # Add totals
@@ -131,6 +134,8 @@ class PDFInvoiceGenerator:
             
         except Exception as e:
             print(f"Error generating PDF: {e}")
+            import traceback
+            traceback.print_exc()
             return False
     
     def _create_header(self):
@@ -177,6 +182,10 @@ class PDFInvoiceGenerator:
         """Create items table"""
         elements = []
         
+        if not items:
+            elements.append(Paragraph("No items", self.styles['Normal']))
+            return elements
+        
         # Table header
         table_data = [[
             'S.No',
@@ -195,7 +204,11 @@ class PDFInvoiceGenerator:
             # Create specifications
             specs = f"{item.get('pipe_type', 'N/A')}"
             specs += f"\n{item.get('material', 'N/A')}"
-            specs += f"\nØ{item.get('diameter', 'N/A')} x {item.get('length', 'N/A')}"
+            if item.get('diameter') and item.get('length'):
+                specs += f"\nØ{item.get('diameter')} x {item.get('length')}"
+            
+            # Calculate subtotal
+            subtotal = item.get('subtotal', item['quantity'] * item['unit_price'])
             
             table_data.append([
                 str(idx),
@@ -203,7 +216,7 @@ class PDFInvoiceGenerator:
                 specs,
                 str(item['quantity']),
                 f"{config.CURRENCY_SYMBOL}{item['unit_price']:.2f}",
-                f"{config.CURRENCY_SYMBOL}{item['subtotal']:.2f}"
+                f"{config.CURRENCY_SYMBOL}{subtotal:.2f}"
             ])
         
         # Create table
@@ -240,33 +253,50 @@ class PDFInvoiceGenerator:
         return elements
     
     def _create_totals_section(self, invoice_data):
-        """Create totals section"""
+        """Create totals section with GST breakdown"""
         elements = []
         
-        total_amount = invoice_data['total_amount']
+        # Get amounts from invoice data
+        subtotal = invoice_data.get('subtotal', invoice_data.get('total_amount', 0))
+        discount_amount = invoice_data.get('discount_amount', 0)
+        gst_amount = invoice_data.get('gst_amount', 0)
+        cgst_amount = invoice_data.get('cgst_amount', 0)
+        sgst_amount = invoice_data.get('sgst_amount', 0)
+        total_amount = invoice_data.get('total_amount', 0)
         
         # Create totals table (right-aligned)
         totals_data = [
-            ['Subtotal:', f"{config.CURRENCY_SYMBOL}{total_amount:.2f}"],
+            ['Subtotal:', f"{config.CURRENCY_SYMBOL}{subtotal:.2f}"],
         ]
         
-        if config.TAX_RATE > 0:
-            tax_amount = total_amount * config.TAX_RATE
-            totals_data.append(['Tax:', f"{config.CURRENCY_SYMBOL}{tax_amount:.2f}"])
-            total_with_tax = total_amount + tax_amount
-            totals_data.append(['Total:', f"{config.CURRENCY_SYMBOL}{total_with_tax:.2f}"])
-        else:
-            totals_data.append(['Total:', f"{config.CURRENCY_SYMBOL}{total_amount:.2f}"])
+        # Add discount if applicable
+        if discount_amount > 0:
+            discount_type = invoice_data.get('discount_type', '')
+            totals_data.append([f'Discount ({discount_type}):', f"-{config.CURRENCY_SYMBOL}{discount_amount:.2f}"])
+            amount_after_discount = subtotal - discount_amount
+            totals_data.append(['After Discount:', f"{config.CURRENCY_SYMBOL}{amount_after_discount:.2f}"])
         
-        totals_table = Table(totals_data, colWidths=[1.5*inch, 1.2*inch], hAlign='RIGHT')
+        # Add GST if applicable
+        if config.ENABLE_GST and gst_amount > 0:
+            if cgst_amount > 0 and sgst_amount > 0:
+                totals_data.append([f'CGST ({config.CGST_RATE*100:.0f}%):', f"{config.CURRENCY_SYMBOL}{cgst_amount:.2f}"])
+                totals_data.append([f'SGST ({config.SGST_RATE*100:.0f}%):', f"{config.CURRENCY_SYMBOL}{sgst_amount:.2f}"])
+            else:
+                totals_data.append([f'GST ({config.GST_RATE*100:.0f}%):', f"{config.CURRENCY_SYMBOL}{gst_amount:.2f}"])
+        
+        # Total
+        totals_data.append(['Grand Total:', f"{config.CURRENCY_SYMBOL}{total_amount:.2f}"])
+        
+        totals_table = Table(totals_data, colWidths=[1.8*inch, 1.2*inch], hAlign='RIGHT')
         totals_table.setStyle(TableStyle([
             ('ALIGN', (0, 0), (0, -1), 'RIGHT'),
             ('ALIGN', (1, 0), (1, -1), 'RIGHT'),
             ('FONTNAME', (0, 0), (-1, -2), 'Helvetica'),
             ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 11),
+            ('FONTSIZE', (0, 0), (-1, -2), 10),
+            ('FONTSIZE', (0, -1), (-1, -1), 12),
             ('TOPPADDING', (0, 0), (-1, -1), 6),
-            ('LINEABOVE', (0, -1), (-1, -1), 1, colors.black),
+            ('LINEABOVE', (0, -1), (-1, -1), 2, colors.black),
         ]))
         
         elements.append(totals_table)
@@ -314,20 +344,26 @@ def generate_invoice_pdf(invoice_data: dict, output_dir: str = "invoices") -> st
     Convenience function to generate invoice PDF
     Returns: path to generated PDF file
     """
-    # Create output directory if it doesn't exist
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
-    
-    # Generate filename
-    invoice_number = invoice_data['invoice_number']
-    filename = f"{invoice_number}.pdf"
-    output_path = os.path.join(output_dir, filename)
-    
-    # Generate PDF
-    generator = PDFInvoiceGenerator()
-    success = generator.generate_invoice(invoice_data, output_path)
-    
-    if success:
-        return output_path
-    else:
+    try:
+        # Create output directory if it doesn't exist
+        if not os.path.exists(output_dir):
+            os.makedirs(output_dir)
+        
+        # Generate filename
+        invoice_number = invoice_data.get('invoice_number', 'UNKNOWN')
+        filename = f"{invoice_number}.pdf"
+        output_path = os.path.join(output_dir, filename)
+        
+        # Generate PDF
+        generator = PDFInvoiceGenerator()
+        success = generator.generate_invoice(invoice_data, output_path)
+        
+        if success:
+            return output_path
+        else:
+            return ""
+    except Exception as e:
+        print(f"Error in generate_invoice_pdf: {e}")
+        import traceback
+        traceback.print_exc()
         return ""
