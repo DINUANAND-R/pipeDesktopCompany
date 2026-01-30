@@ -1,0 +1,5 @@
+customtkinter==5.2.2
+Pillow==10.4.0
+reportlab==4.2.5
+tkcalendar==1.6.1
+matplotlib==3.9.3
