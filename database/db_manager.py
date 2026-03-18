@@ -1,5 +1,5 @@
 """
-Database Manager for Pipe Inventory & Billing System
+Database Manager for Ajantha plast & Sri Ambal Pipes
 Handles all database operations and CRUD functionality
 """
 import sqlite3
@@ -91,6 +91,67 @@ class DatabaseManager:
             if 'specifications' not in columns:
                 print("Migrating database: Adding specifications column...")
                 self.cursor.execute("ALTER TABLE pipes ADD COLUMN specifications TEXT")
+            
+            # Manufacturing-specific fields
+            if 'pressure_rating' not in columns:
+                print("Migrating database: Adding pressure_rating column...")
+                self.cursor.execute("ALTER TABLE pipes ADD COLUMN pressure_rating TEXT")
+            
+            if 'color' not in columns:
+                print("Migrating database: Adding color column...")
+                self.cursor.execute("ALTER TABLE pipes ADD COLUMN color TEXT")
+            
+            if 'manufacturer_batch_no' not in columns:
+                print("Migrating database: Adding manufacturer_batch_no column...")
+                self.cursor.execute("ALTER TABLE pipes ADD COLUMN manufacturer_batch_no TEXT")
+            
+            if 'gst_percent' not in columns:
+                print("Migrating database: Adding gst_percent column...")
+                self.cursor.execute("ALTER TABLE pipes ADD COLUMN gst_percent REAL DEFAULT 18.0")
+            
+            if 'warehouse_location' not in columns:
+                print("Migrating database: Adding warehouse_location column...")
+                self.cursor.execute("ALTER TABLE pipes ADD COLUMN warehouse_location TEXT")
+            
+            if 'last_updated' not in columns:
+                print("Migrating database: Adding last_updated column...")
+                self.cursor.execute("ALTER TABLE pipes ADD COLUMN last_updated TIMESTAMP")
+            
+            if 'damaged_quantity' not in columns:
+                print("Migrating database: Adding damaged_quantity column...")
+                self.cursor.execute("ALTER TABLE pipes ADD COLUMN damaged_quantity INTEGER DEFAULT 0")
+            
+            if 'returned_quantity' not in columns:
+                print("Migrating database: Adding returned_quantity column...")
+                self.cursor.execute("ALTER TABLE pipes ADD COLUMN returned_quantity INTEGER DEFAULT 0")
+            
+            # Check customers table columns
+            self.cursor.execute("PRAGMA table_info(customers)")
+            customer_columns = [info['name'] for info in self.cursor.fetchall()]
+            
+            if 'customer_type' not in customer_columns:
+                print("Migrating database: Adding customer_type column...")
+                self.cursor.execute("ALTER TABLE customers ADD COLUMN customer_type TEXT DEFAULT 'Farmer'")
+            
+            if 'gst_number' not in customer_columns:
+                print("Migrating database: Adding gst_number column...")
+                self.cursor.execute("ALTER TABLE customers ADD COLUMN gst_number TEXT")
+            
+            if 'outstanding_balance' not in customer_columns:
+                print("Migrating database: Adding outstanding_balance column...")
+                self.cursor.execute("ALTER TABLE customers ADD COLUMN outstanding_balance REAL DEFAULT 0")
+            
+            if 'total_purchases' not in customer_columns:
+                print("Migrating database: Adding total_purchases column...")
+                self.cursor.execute("ALTER TABLE customers ADD COLUMN total_purchases REAL DEFAULT 0")
+            
+            # Check users table columns
+            self.cursor.execute("PRAGMA table_info(users)")
+            user_columns = [info['name'] for info in self.cursor.fetchall()]
+            
+            if 'permissions' not in user_columns:
+                print("Migrating database: Adding permissions column...")
+                self.cursor.execute("ALTER TABLE users ADD COLUMN permissions TEXT")
                 
         except Exception as e:
             print(f"Migration warning: {e}")
@@ -178,6 +239,86 @@ class DatabaseManager:
             )
         """)
         
+        # ==================== MANUFACTURING TABLES ====================
+        
+        # Suppliers table for raw material management
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS suppliers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                supplier_code TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                contact_person TEXT,
+                phone TEXT NOT NULL,
+                email TEXT,
+                address TEXT,
+                material_type TEXT NOT NULL,
+                rate_per_kg REAL NOT NULL,
+                pending_payment REAL DEFAULT 0,
+                total_supplied REAL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        
+        # Production logs table for manufacturing tracking
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS production_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                production_code TEXT UNIQUE NOT NULL,
+                date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                pipe_id INTEGER NOT NULL,
+                raw_material_used REAL NOT NULL,
+                output_quantity INTEGER NOT NULL,
+                wastage REAL DEFAULT 0,
+                operator_name TEXT,
+                shift TEXT,
+                notes TEXT,
+                FOREIGN KEY (pipe_id) REFERENCES pipes(id)
+            )
+        """)
+        
+        # Quality checks table
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS quality_checks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                production_id INTEGER NOT NULL,
+                check_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                pressure_test INTEGER DEFAULT 0,
+                leakage_test INTEGER DEFAULT 0,
+                thickness_check INTEGER DEFAULT 0,
+                qc_status TEXT NOT NULL,
+                inspector_name TEXT,
+                remarks TEXT,
+                FOREIGN KEY (production_id) REFERENCES production_logs(id)
+            )
+        """)
+        
+        # Scrap management table
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS scrap_management (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                scrap_source TEXT,
+                scrap_generated REAL NOT NULL,
+                recycled_quantity REAL DEFAULT 0,
+                loss_amount REAL DEFAULT 0,
+                notes TEXT
+            )
+        """)
+        
+        # Stock movements table for tracking inventory changes
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS stock_movements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pipe_id INTEGER NOT NULL,
+                movement_type TEXT NOT NULL,
+                quantity INTEGER NOT NULL,
+                date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                reference TEXT,
+                notes TEXT,
+                FOREIGN KEY (pipe_id) REFERENCES pipes(id)
+            )
+        """)
+        
         # Create default admin user if not exists
         self.cursor.execute("SELECT COUNT(*) as count FROM users")
         if self.cursor.fetchone()['count'] == 0:
@@ -187,6 +328,104 @@ class DatabaseManager:
                 INSERT INTO users (username, password_hash, full_name, role)
                 VALUES ('admin', ?, 'Administrator', 'admin')
             """, (default_password,))
+        
+        # ==================== NEW BUSINESS MODULE TABLES ====================
+        
+        # Purchase Orders table
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS purchase_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                supplier_id INTEGER NOT NULL,
+                order_number TEXT UNIQUE NOT NULL,
+                order_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                total_amount REAL NOT NULL DEFAULT 0,
+                status TEXT DEFAULT 'Completed',
+                notes TEXT,
+                FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
+            )
+        """)
+        
+        # Purchase Order Items table
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS purchase_order_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                purchase_order_id INTEGER NOT NULL,
+                pipe_id INTEGER NOT NULL,
+                quantity INTEGER NOT NULL,
+                purchase_price REAL NOT NULL,
+                subtotal REAL NOT NULL,
+                FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders(id),
+                FOREIGN KEY (pipe_id) REFERENCES pipes(id)
+            )
+        """)
+        
+        # Quotations table
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS quotations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                customer_id INTEGER NOT NULL,
+                quotation_number TEXT UNIQUE NOT NULL,
+                date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                total_amount REAL NOT NULL DEFAULT 0,
+                status TEXT DEFAULT 'Pending',
+                notes TEXT,
+                FOREIGN KEY (customer_id) REFERENCES customers(id)
+            )
+        """)
+        
+        # Quotation Items table
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS quotation_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                quotation_id INTEGER NOT NULL,
+                pipe_id INTEGER NOT NULL,
+                quantity INTEGER NOT NULL,
+                price REAL NOT NULL,
+                subtotal REAL NOT NULL,
+                FOREIGN KEY (quotation_id) REFERENCES quotations(id),
+                FOREIGN KEY (pipe_id) REFERENCES pipes(id)
+            )
+        """)
+        
+        # Expenses table
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS expenses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category TEXT NOT NULL,
+                description TEXT,
+                amount REAL NOT NULL,
+                expense_date DATE DEFAULT (DATE('now')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        
+        # Payments table (for customer credit system)
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS payments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                invoice_id INTEGER,
+                customer_id INTEGER NOT NULL,
+                amount_paid REAL NOT NULL,
+                payment_method TEXT NOT NULL DEFAULT 'Cash',
+                payment_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                notes TEXT,
+                FOREIGN KEY (invoice_id) REFERENCES invoices(id),
+                FOREIGN KEY (customer_id) REFERENCES customers(id)
+            )
+        """)
+        
+        # Migrate: add credit columns to customers if missing
+        try:
+            self.cursor.execute("PRAGMA table_info(customers)")
+            cust_cols = [r['name'] for r in self.cursor.fetchall()]
+            if 'credit_limit' not in cust_cols:
+                self.cursor.execute("ALTER TABLE customers ADD COLUMN credit_limit REAL DEFAULT 0")
+            if 'credit_balance' not in cust_cols:
+                self.cursor.execute("ALTER TABLE customers ADD COLUMN credit_balance REAL DEFAULT 0")
+            if 'gst_number' not in cust_cols:
+                self.cursor.execute("ALTER TABLE customers ADD COLUMN gst_number TEXT")
+        except Exception as e:
+            print(f"Customer migration warning: {e}")
         
         self.connection.commit()
         self.close()
@@ -573,6 +812,16 @@ class DatabaseManager:
         result = self.cursor.fetchone()
         return dict(result) if result else {}
     
+    def get_outstanding_balance_total(self) -> float:
+        """Calculate total outstanding balance across all pending invoices"""
+        self.cursor.execute("""
+            SELECT SUM(total_amount) as outstanding
+            FROM invoices
+            WHERE payment_status = 'Pending'
+        """)
+        result = self.cursor.fetchone()
+        return result['outstanding'] if result and result['outstanding'] else 0.0
+    
     def get_top_selling_pipes(self, limit: int = 10) -> List[Dict]:
         """Get top selling pipes"""
         self.cursor.execute("""
@@ -746,3 +995,629 @@ class DatabaseManager:
             'total_cost': result['total_cost'] or 0,
             'total_profit': result['total_profit'] or 0
         }
+    
+    # ==================== SUPPLIER OPERATIONS ====================
+    
+    def add_supplier(self, name: str, phone: str, material_type: str, rate_per_kg: float,
+                    contact_person: str = "", email: str = "", address: str = "") -> int:
+        """Add a new supplier"""
+        # Generate supplier code
+        self.cursor.execute("SELECT COUNT(*) as count FROM suppliers")
+        count = self.cursor.fetchone()['count']
+        supplier_code = f"SUP{count + 1:05d}"
+        
+        self.cursor.execute("""
+            INSERT INTO suppliers (supplier_code, name, contact_person, phone, email, address, material_type, rate_per_kg)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (supplier_code, name, contact_person, phone, email, address, material_type, rate_per_kg))
+        self.connection.commit()
+        return self.cursor.lastrowid
+    
+    def get_all_suppliers(self) -> List[Dict]:
+        """Get all suppliers"""
+        self.cursor.execute("SELECT * FROM suppliers ORDER BY name")
+        return [dict(row) for row in self.cursor.fetchall()]
+    
+    def get_supplier_by_id(self, supplier_id: int) -> Optional[Dict]:
+        """Get a specific supplier by ID"""
+        self.cursor.execute("SELECT * FROM suppliers WHERE id = ?", (supplier_id,))
+        row = self.cursor.fetchone()
+        return dict(row) if row else None
+    
+    def update_supplier(self, supplier_id: int, **kwargs) -> bool:
+        """Update supplier information"""
+        allowed_fields = ['name', 'contact_person', 'phone', 'email', 'address', 
+                         'material_type', 'rate_per_kg', 'pending_payment', 'total_supplied']
+        updates = {k: v for k, v in kwargs.items() if k in allowed_fields}
+        
+        if not updates:
+            return False
+        
+        set_clause = ", ".join([f"{k} = ?" for k in updates.keys()])
+        values = list(updates.values()) + [supplier_id]
+        
+        self.cursor.execute(f"UPDATE suppliers SET {set_clause} WHERE id = ?", values)
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+    
+    def delete_supplier(self, supplier_id: int) -> bool:
+        """Delete a supplier"""
+        self.cursor.execute("DELETE FROM suppliers WHERE id = ?", (supplier_id,))
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+    
+    def search_suppliers(self, search_term: str) -> List[Dict]:
+        """Search suppliers by name or material type"""
+        search_pattern = f"%{search_term}%"
+        self.cursor.execute("""
+            SELECT * FROM suppliers 
+            WHERE name LIKE ? OR material_type LIKE ? OR supplier_code LIKE ?
+            ORDER BY name
+        """, (search_pattern, search_pattern, search_pattern))
+        return [dict(row) for row in self.cursor.fetchall()]
+    
+    def get_supplier_payment_summary(self) -> Dict:
+        """Get supplier payment summary"""
+        self.cursor.execute("""
+            SELECT 
+                COUNT(*) as total_suppliers,
+                SUM(pending_payment) as total_pending,
+                SUM(total_supplied) as total_supplied
+            FROM suppliers
+        """)
+        result = self.cursor.fetchone()
+        return dict(result) if result else {}
+    
+    # ==================== PRODUCTION OPERATIONS ====================
+    
+    def add_production_log(self, pipe_id: int, raw_material_used: float, output_quantity: int,
+                          wastage: float = 0, operator_name: str = "", shift: str = "", notes: str = "") -> int:
+        """Add a new production log"""
+        # Generate production code
+        self.cursor.execute("SELECT COUNT(*) as count FROM production_logs")
+        count = self.cursor.fetchone()['count']
+        from datetime import datetime
+        production_code = f"PROD-{datetime.now().year}-{count + 1:05d}"
+        
+        self.cursor.execute("""
+            INSERT INTO production_logs (production_code, pipe_id, raw_material_used, output_quantity, 
+                                        wastage, operator_name, shift, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (production_code, pipe_id, raw_material_used, output_quantity, wastage, operator_name, shift, notes))
+        
+        
+        
+        self.connection.commit()
+        return self.cursor.lastrowid
+    
+    def get_all_production_logs(self) -> List[Dict]:
+        """Get all production logs with pipe details"""
+        self.cursor.execute("""
+            SELECT pl.*, p.name as pipe_name, p.type as pipe_type, p.material
+            FROM production_logs pl
+            JOIN pipes p ON pl.pipe_id = p.id
+            ORDER BY pl.date DESC
+        """)
+        return [dict(row) for row in self.cursor.fetchall()]
+    
+    def get_production_by_id(self, production_id: int) -> Optional[Dict]:
+        """Get a specific production log by ID"""
+        self.cursor.execute("""
+            SELECT pl.*, p.name as pipe_name, p.type as pipe_type, p.material
+            FROM production_logs pl
+            JOIN pipes p ON pl.pipe_id = p.id
+            WHERE pl.id = ?
+        """, (production_id,))
+        row = self.cursor.fetchone()
+        return dict(row) if row else None
+    
+    def get_production_by_date_range(self, start_date: str, end_date: str) -> List[Dict]:
+        """Get production logs within a date range"""
+        self.cursor.execute("""
+            SELECT pl.*, p.name as pipe_name, p.type as pipe_type
+            FROM production_logs pl
+            JOIN pipes p ON pl.pipe_id = p.id
+            WHERE DATE(pl.date) BETWEEN ? AND ?
+            ORDER BY pl.date DESC
+        """, (start_date, end_date))
+        return [dict(row) for row in self.cursor.fetchall()]
+    
+    def update_production_log(self, production_id: int, **kwargs) -> bool:
+        """Update production log"""
+        allowed_fields = ['raw_material_used', 'output_quantity', 'wastage', 'operator_name', 'shift', 'notes']
+        updates = {k: v for k, v in kwargs.items() if k in allowed_fields}
+        
+        if not updates:
+            return False
+        
+        set_clause = ", ".join([f"{k} = ?" for k in updates.keys()])
+        values = list(updates.values()) + [production_id]
+        
+        self.cursor.execute(f"UPDATE production_logs SET {set_clause} WHERE id = ?", values)
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+    
+    def delete_production_log(self, production_id: int) -> bool:
+        """Delete a production log"""
+        self.cursor.execute("DELETE FROM production_logs WHERE id = ?", (production_id,))
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+    
+    # ==================== QUALITY CHECK OPERATIONS ====================
+    
+    def add_quality_check(self, production_id: int, pressure_test: bool, leakage_test: bool,
+                         thickness_check: bool, qc_status: str, inspector_name: str = "", remarks: str = "") -> int:
+        """Add a quality check record"""
+        self.cursor.execute("""
+            INSERT INTO quality_checks (production_id, pressure_test, leakage_test, thickness_check,
+                                       qc_status, inspector_name, remarks)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (production_id, int(pressure_test), int(leakage_test), int(thickness_check), 
+              qc_status, inspector_name, remarks))
+        
+        # If approved, update the inventory
+        if qc_status == "Approved":
+            self.cursor.execute("""
+                SELECT pipe_id, output_quantity, production_code 
+                FROM production_logs 
+                WHERE id = ?
+            """, (production_id,))
+            result = self.cursor.fetchone()
+            
+            if result:
+                pipe_id = result['pipe_id']
+                quantity = result['output_quantity']
+                prod_code = result['production_code']
+                
+                # Update pipe stock quantity
+                self.update_stock(pipe_id, quantity)
+                
+                # Record stock movement
+                self.record_stock_movement(pipe_id, "QC Approved", quantity, prod_code, 
+                                           f"Inventory added after QC approval for {prod_code}")
+                                           
+        self.connection.commit()
+        return self.cursor.lastrowid
+    
+    def get_quality_checks_by_production(self, production_id: int) -> List[Dict]:
+        """Get quality checks for a specific production"""
+        self.cursor.execute("""
+            SELECT * FROM quality_checks WHERE production_id = ? ORDER BY check_date DESC
+        """, (production_id,))
+        return [dict(row) for row in self.cursor.fetchall()]
+    
+    def get_failed_quality_checks(self) -> List[Dict]:
+        """Get all failed quality checks"""
+        self.cursor.execute("""
+            SELECT qc.*, pl.production_code, p.name as pipe_name
+            FROM quality_checks qc
+            JOIN production_logs pl ON qc.production_id = pl.id
+            JOIN pipes p ON pl.pipe_id = p.id
+            WHERE qc.qc_status = 'Rejected'
+            ORDER BY qc.check_date DESC
+        """)
+        return [dict(row) for row in self.cursor.fetchall()]
+    
+    def update_quality_check(self, qc_id: int, **kwargs) -> bool:
+        """Update quality check"""
+        allowed_fields = ['pressure_test', 'leakage_test', 'thickness_check', 'qc_status', 'inspector_name', 'remarks']
+        updates = {k: v for k, v in kwargs.items() if k in allowed_fields}
+        
+        if not updates:
+            return False
+        
+        set_clause = ", ".join([f"{k} = ?" for k in updates.keys()])
+        values = list(updates.values()) + [qc_id]
+        
+        self.cursor.execute(f"UPDATE quality_checks SET {set_clause} WHERE id = ?", values)
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+    
+    # ==================== SCRAP MANAGEMENT OPERATIONS ====================
+    
+    def add_scrap_record(self, scrap_generated: float, recycled_quantity: float = 0,
+                        loss_amount: float = 0, scrap_source: str = "", notes: str = "") -> int:
+        """Add a scrap management record"""
+        self.cursor.execute("""
+            INSERT INTO scrap_management (scrap_source, scrap_generated, recycled_quantity, loss_amount, notes)
+            VALUES (?, ?, ?, ?, ?)
+        """, (scrap_source, scrap_generated, recycled_quantity, loss_amount, notes))
+        self.connection.commit()
+        return self.cursor.lastrowid
+    
+    def get_all_scrap_records(self) -> List[Dict]:
+        """Get all scrap records"""
+        self.cursor.execute("SELECT * FROM scrap_management ORDER BY date DESC")
+        return [dict(row) for row in self.cursor.fetchall()]
+    
+    def get_scrap_summary(self, start_date: str = None, end_date: str = None) -> Dict:
+        """Get scrap summary for a period"""
+        if start_date and end_date:
+            self.cursor.execute("""
+                SELECT 
+                    SUM(scrap_generated) as total_scrap,
+                    SUM(recycled_quantity) as total_recycled,
+                    SUM(loss_amount) as total_loss
+                FROM scrap_management
+                WHERE DATE(date) BETWEEN ? AND ?
+            """, (start_date, end_date))
+        else:
+            self.cursor.execute("""
+                SELECT 
+                    SUM(scrap_generated) as total_scrap,
+                    SUM(recycled_quantity) as total_recycled,
+                    SUM(loss_amount) as total_loss
+                FROM scrap_management
+            """)
+        
+        result = self.cursor.fetchone()
+        return {
+            'total_scrap': result['total_scrap'] or 0,
+            'total_recycled': result['total_recycled'] or 0,
+            'total_loss': result['total_loss'] or 0
+        }
+    
+    # ==================== STOCK MOVEMENT OPERATIONS ====================
+    
+    def record_stock_movement(self, pipe_id: int, movement_type: str, quantity: int,
+                             reference: str = "", notes: str = "") -> int:
+        """Record a stock movement"""
+        self.cursor.execute("""
+            INSERT INTO stock_movements (pipe_id, movement_type, quantity, reference, notes)
+            VALUES (?, ?, ?, ?, ?)
+        """, (pipe_id, movement_type, quantity, reference, notes))
+        self.connection.commit()
+        return self.cursor.lastrowid
+    
+    def get_stock_movements_by_pipe(self, pipe_id: int) -> List[Dict]:
+        """Get stock movement history for a specific pipe"""
+        self.cursor.execute("""
+            SELECT * FROM stock_movements WHERE pipe_id = ? ORDER BY date DESC
+        """, (pipe_id,))
+        return [dict(row) for row in self.cursor.fetchall()]
+    
+    def get_stock_movements_by_date(self, start_date: str, end_date: str) -> List[Dict]:
+        """Get stock movements within a date range"""
+        self.cursor.execute("""
+            SELECT sm.*, p.name as pipe_name, p.type as pipe_type
+            FROM stock_movements sm
+            JOIN pipes p ON sm.pipe_id = p.id
+            WHERE DATE(sm.date) BETWEEN ? AND ?
+            ORDER BY sm.date DESC
+        """, (start_date, end_date))
+        return [dict(row) for row in self.cursor.fetchall()]
+
+
+    # ==================== PURCHASE ORDER OPERATIONS ====================
+
+    def create_purchase_order(self, supplier_id: int, items: list, notes: str = ""):
+        """Create a purchase order and auto-increase inventory stock. Returns (order_id, order_number)."""
+        self.cursor.execute("SELECT COUNT(*) as count FROM purchase_orders")
+        count = self.cursor.fetchone()['count']
+        order_number = f"PO{count + 1:06d}"
+        total_amount = sum(item['quantity'] * item['purchase_price'] for item in items)
+
+        self.cursor.execute("""
+            INSERT INTO purchase_orders (supplier_id, order_number, total_amount, notes)
+            VALUES (?, ?, ?, ?)
+        """, (supplier_id, order_number, total_amount, notes))
+        order_id = self.cursor.lastrowid
+
+        for item in items:
+            subtotal = item['quantity'] * item['purchase_price']
+            self.cursor.execute("""
+                INSERT INTO purchase_order_items (purchase_order_id, pipe_id, quantity, purchase_price, subtotal)
+                VALUES (?, ?, ?, ?, ?)
+            """, (order_id, item['pipe_id'], item['quantity'], item['purchase_price'], subtotal))
+            self.update_stock(item['pipe_id'], item['quantity'])
+            self.record_stock_movement(item['pipe_id'], "Purchase", item['quantity'],
+                                       order_number, f"Stock added via Purchase Order {order_number}")
+
+        self.connection.commit()
+        return order_id, order_number
+
+    def get_all_purchase_orders(self) -> list:
+        """Get all purchase orders with supplier info"""
+        self.cursor.execute("""
+            SELECT po.*, s.name as supplier_name, s.phone as supplier_phone
+            FROM purchase_orders po
+            JOIN suppliers s ON po.supplier_id = s.id
+            ORDER BY po.order_date DESC
+        """)
+        return [dict(row) for row in self.cursor.fetchall()]
+
+    def get_purchase_order_by_id(self, order_id: int):
+        """Get a purchase order with all items"""
+        self.cursor.execute("""
+            SELECT po.*, s.name as supplier_name, s.phone as supplier_phone,
+                   s.address as supplier_address, s.email as supplier_email
+            FROM purchase_orders po
+            JOIN suppliers s ON po.supplier_id = s.id
+            WHERE po.id = ?
+        """, (order_id,))
+        order = self.cursor.fetchone()
+        if not order:
+            return None
+        order_dict = dict(order)
+        self.cursor.execute("""
+            SELECT poi.*, p.name as pipe_name, p.type as pipe_type, p.material
+            FROM purchase_order_items poi
+            JOIN pipes p ON poi.pipe_id = p.id
+            WHERE poi.purchase_order_id = ?
+        """, (order_id,))
+        order_dict['items'] = [dict(row) for row in self.cursor.fetchall()]
+        return order_dict
+
+    def get_purchase_orders_by_supplier(self, supplier_id: int) -> list:
+        """Get all purchase orders for a specific supplier"""
+        self.cursor.execute("""
+            SELECT po.*, s.name as supplier_name
+            FROM purchase_orders po
+            JOIN suppliers s ON po.supplier_id = s.id
+            WHERE po.supplier_id = ?
+            ORDER BY po.order_date DESC
+        """, (supplier_id,))
+        return [dict(row) for row in self.cursor.fetchall()]
+
+    def delete_purchase_order(self, order_id: int) -> bool:
+        """Delete a purchase order"""
+        self.cursor.execute("DELETE FROM purchase_order_items WHERE purchase_order_id = ?", (order_id,))
+        self.cursor.execute("DELETE FROM purchase_orders WHERE id = ?", (order_id,))
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+
+    # ==================== QUOTATION OPERATIONS ====================
+
+    def create_quotation(self, customer_id: int, items: list, notes: str = ""):
+        """Create a quotation. Returns (quotation_id, quotation_number)."""
+        self.cursor.execute("SELECT COUNT(*) as count FROM quotations")
+        count = self.cursor.fetchone()['count']
+        quotation_number = f"QOT{count + 1:05d}"
+        total_amount = sum(item['quantity'] * item['price'] for item in items)
+
+        self.cursor.execute("""
+            INSERT INTO quotations (customer_id, quotation_number, total_amount, status, notes)
+            VALUES (?, ?, ?, 'Pending', ?)
+        """, (customer_id, quotation_number, total_amount, notes))
+        quotation_id = self.cursor.lastrowid
+
+        for item in items:
+            subtotal = item['quantity'] * item['price']
+            self.cursor.execute("""
+                INSERT INTO quotation_items (quotation_id, pipe_id, quantity, price, subtotal)
+                VALUES (?, ?, ?, ?, ?)
+            """, (quotation_id, item['pipe_id'], item['quantity'], item['price'], subtotal))
+
+        self.connection.commit()
+        return quotation_id, quotation_number
+
+    def get_all_quotations(self) -> list:
+        """Get all quotations with customer info"""
+        self.cursor.execute("""
+            SELECT q.*, c.name as customer_name, c.phone as customer_phone
+            FROM quotations q
+            JOIN customers c ON q.customer_id = c.id
+            ORDER BY q.date DESC
+        """)
+        return [dict(row) for row in self.cursor.fetchall()]
+
+    def get_quotation_by_id(self, quotation_id: int):
+        """Get quotation with all items"""
+        self.cursor.execute("""
+            SELECT q.*, c.name as customer_name, c.phone as customer_phone,
+                   c.email as customer_email, c.address as customer_address
+            FROM quotations q
+            JOIN customers c ON q.customer_id = c.id
+            WHERE q.id = ?
+        """, (quotation_id,))
+        quotation = self.cursor.fetchone()
+        if not quotation:
+            return None
+        quotation_dict = dict(quotation)
+        self.cursor.execute("""
+            SELECT qi.*, p.name as pipe_name, p.type as pipe_type, p.material
+            FROM quotation_items qi
+            JOIN pipes p ON qi.pipe_id = p.id
+            WHERE qi.quotation_id = ?
+        """, (quotation_id,))
+        quotation_dict['items'] = [dict(row) for row in self.cursor.fetchall()]
+        return quotation_dict
+
+    def convert_quotation_to_invoice(self, quotation_id: int, payment_status: str = "Pending",
+                                      payment_method: str = ""):
+        """Convert a quotation into an invoice and mark quotation as Converted"""
+        quotation = self.get_quotation_by_id(quotation_id)
+        if not quotation:
+            return None
+        items = [{'pipe_id': i['pipe_id'], 'quantity': i['quantity'], 'unit_price': i['price']}
+                 for i in quotation['items']]
+        invoice_id, invoice_number = self.create_invoice(
+            quotation['customer_id'], items,
+            payment_status=payment_status, payment_method=payment_method
+        )
+        self.cursor.execute("UPDATE quotations SET status = 'Converted' WHERE id = ?", (quotation_id,))
+        self.connection.commit()
+        return invoice_id, invoice_number
+
+    def update_quotation_status(self, quotation_id: int, status: str) -> bool:
+        """Update quotation status"""
+        self.cursor.execute("UPDATE quotations SET status = ? WHERE id = ?", (status, quotation_id))
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+
+    def delete_quotation(self, quotation_id: int) -> bool:
+        """Delete a quotation"""
+        self.cursor.execute("DELETE FROM quotation_items WHERE quotation_id = ?", (quotation_id,))
+        self.cursor.execute("DELETE FROM quotations WHERE id = ?", (quotation_id,))
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+
+    # ==================== EXPENSE OPERATIONS ====================
+
+    def add_expense(self, category: str, amount: float, description: str = "",
+                    expense_date: str = None) -> int:
+        """Add an expense record"""
+        if not expense_date:
+            from datetime import date
+            expense_date = date.today().isoformat()
+        self.cursor.execute("""
+            INSERT INTO expenses (category, description, amount, expense_date)
+            VALUES (?, ?, ?, ?)
+        """, (category, description, amount, expense_date))
+        self.connection.commit()
+        return self.cursor.lastrowid
+
+    def get_all_expenses(self) -> list:
+        """Get all expenses"""
+        self.cursor.execute("SELECT * FROM expenses ORDER BY expense_date DESC, created_at DESC")
+        return [dict(row) for row in self.cursor.fetchall()]
+
+    def get_expenses_by_month(self, year: int, month: int) -> list:
+        """Get expenses for a specific month"""
+        month_str = f"{year}-{month:02d}"
+        self.cursor.execute("""
+            SELECT * FROM expenses
+            WHERE strftime('%Y-%m', expense_date) = ?
+            ORDER BY expense_date DESC
+        """, (month_str,))
+        return [dict(row) for row in self.cursor.fetchall()]
+
+    def get_expense_summary_by_category(self, year: int = None, month: int = None) -> list:
+        """Get expense summary grouped by category"""
+        if year and month:
+            month_str = f"{year}-{month:02d}"
+            self.cursor.execute("""
+                SELECT category, SUM(amount) as total_amount, COUNT(*) as count
+                FROM expenses WHERE strftime('%Y-%m', expense_date) = ?
+                GROUP BY category ORDER BY total_amount DESC
+            """, (month_str,))
+        else:
+            self.cursor.execute("""
+                SELECT category, SUM(amount) as total_amount, COUNT(*) as count
+                FROM expenses GROUP BY category ORDER BY total_amount DESC
+            """)
+        return [dict(row) for row in self.cursor.fetchall()]
+
+    def get_monthly_expense_totals(self, year: int = None) -> list:
+        """Get total expenses per month"""
+        if not year:
+            from datetime import datetime
+            year = datetime.now().year
+        self.cursor.execute("""
+            SELECT strftime('%m', expense_date) as month,
+                   SUM(amount) as total_amount, COUNT(*) as count
+            FROM expenses WHERE strftime('%Y', expense_date) = ?
+            GROUP BY strftime('%m', expense_date) ORDER BY month
+        """, (str(year),))
+        return [dict(row) for row in self.cursor.fetchall()]
+
+    def update_expense(self, expense_id: int, **kwargs) -> bool:
+        """Update an expense record"""
+        allowed_fields = ['category', 'description', 'amount', 'expense_date']
+        updates = {k: v for k, v in kwargs.items() if k in allowed_fields}
+        if not updates:
+            return False
+        set_clause = ", ".join([f"{k} = ?" for k in updates.keys()])
+        values = list(updates.values()) + [expense_id]
+        self.cursor.execute(f"UPDATE expenses SET {set_clause} WHERE id = ?", values)
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+
+    def delete_expense(self, expense_id: int) -> bool:
+        """Delete an expense"""
+        self.cursor.execute("DELETE FROM expenses WHERE id = ?", (expense_id,))
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+
+    def get_total_expenses(self, year: int = None, month: int = None) -> float:
+        """Get total expenses, optionally filtered"""
+        if year and month:
+            month_str = f"{year}-{month:02d}"
+            self.cursor.execute("SELECT SUM(amount) as total FROM expenses WHERE strftime('%Y-%m', expense_date) = ?", (month_str,))
+        elif year:
+            self.cursor.execute("SELECT SUM(amount) as total FROM expenses WHERE strftime('%Y', expense_date) = ?", (str(year),))
+        else:
+            self.cursor.execute("SELECT SUM(amount) as total FROM expenses")
+        result = self.cursor.fetchone()
+        return result['total'] if result and result['total'] else 0.0
+
+    # ==================== CUSTOMER CREDIT & PAYMENT OPERATIONS ====================
+
+    def update_customer_credit(self, customer_id: int, credit_limit: float = None,
+                                credit_balance: float = None) -> bool:
+        """Update customer credit limit and/or balance"""
+        updates = {}
+        if credit_limit is not None:
+            updates['credit_limit'] = credit_limit
+        if credit_balance is not None:
+            updates['credit_balance'] = credit_balance
+        if not updates:
+            return False
+        set_clause = ", ".join([f"{k} = ?" for k in updates.keys()])
+        values = list(updates.values()) + [customer_id]
+        self.cursor.execute(f"UPDATE customers SET {set_clause} WHERE id = ?", values)
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+
+    def record_customer_payment(self, customer_id: int, amount_paid: float,
+                                 payment_method: str = "Cash", invoice_id: int = None,
+                                 notes: str = "") -> int:
+        """Record a payment from customer and reduce their credit balance"""
+        self.cursor.execute("""
+            INSERT INTO payments (invoice_id, customer_id, amount_paid, payment_method, notes)
+            VALUES (?, ?, ?, ?, ?)
+        """, (invoice_id, customer_id, amount_paid, payment_method, notes))
+        payment_id = self.cursor.lastrowid
+        self.cursor.execute("""
+            UPDATE customers SET credit_balance = MAX(0, credit_balance - ?) WHERE id = ?
+        """, (amount_paid, customer_id))
+        if invoice_id:
+            self.cursor.execute("SELECT total_amount FROM invoices WHERE id = ?", (invoice_id,))
+            inv = self.cursor.fetchone()
+            if inv:
+                self.cursor.execute("""
+                    SELECT SUM(amount_paid) as total_paid FROM payments WHERE invoice_id = ?
+                """, (invoice_id,))
+                paid_row = self.cursor.fetchone()
+                total_paid = paid_row['total_paid'] if paid_row and paid_row['total_paid'] else 0
+                if total_paid >= inv['total_amount']:
+                    self.cursor.execute("UPDATE invoices SET payment_status = 'Paid' WHERE id = ?", (invoice_id,))
+        self.connection.commit()
+        return payment_id
+
+    def get_customer_payments(self, customer_id: int) -> list:
+        """Get all payments for a customer"""
+        self.cursor.execute("""
+            SELECT p.*, i.invoice_number
+            FROM payments p
+            LEFT JOIN invoices i ON p.invoice_id = i.id
+            WHERE p.customer_id = ?
+            ORDER BY p.payment_date DESC
+        """, (customer_id,))
+        return [dict(row) for row in self.cursor.fetchall()]
+
+    def get_all_payments(self) -> list:
+        """Get all payments with customer names"""
+        self.cursor.execute("""
+            SELECT p.*, c.name as customer_name, i.invoice_number
+            FROM payments p
+            JOIN customers c ON p.customer_id = c.id
+            LEFT JOIN invoices i ON p.invoice_id = i.id
+            ORDER BY p.payment_date DESC
+        """)
+        return [dict(row) for row in self.cursor.fetchall()]
+
+    def add_credit_sale(self, customer_id: int, amount: float) -> bool:
+        """Increase customer credit_balance for a credit sale"""
+        self.cursor.execute("""
+            UPDATE customers SET credit_balance = credit_balance + ? WHERE id = ?
+        """, (amount, customer_id))
+        self.connection.commit()
+        return self.cursor.rowcount > 0
+
+    def get_customers_with_credit(self) -> list:
+        """Get customers who have outstanding credit balances"""
+        self.cursor.execute("""
+            SELECT * FROM customers WHERE credit_balance > 0 ORDER BY credit_balance DESC
+        """)
+        return [dict(row) for row in self.cursor.fetchall()]

@@ -1,5 +1,5 @@
 """
-Customer Management View for Pipe Inventory & Billing System
+Customer Management View for Ajantha plast & Sri Ambal Pipes
 """
 import customtkinter as ctk
 from tkinter import messagebox
@@ -118,19 +118,23 @@ class CustomersView(ctk.CTkFrame):
             no_items.pack(pady=40)
             return
         
-        # Header
-        header_frame = ctk.CTkFrame(self.scroll_frame, fg_color=("gray85", "gray20"))
+        # Header with fixed column widths
+        header_frame = ctk.CTkFrame(self.scroll_frame, fg_color=("gray85", "gray20"), corner_radius=8)
         header_frame.pack(fill="x", padx=5, pady=(5, 10))
-        header_frame.grid_columnconfigure((0, 1, 2, 3), weight=1)
         
+        # Define column widths for consistent alignment
+        column_widths = [250, 180, 250, 220]
         headers = ["Name", "Phone", "Email", "Actions"]
-        for idx, header in enumerate(headers):
+        
+        for idx, (header, width) in enumerate(zip(headers, column_widths)):
             label = ctk.CTkLabel(
                 header_frame,
                 text=header,
-                font=ctk.CTkFont(size=12, weight="bold")
+                font=ctk.CTkFont(size=12, weight="bold"),
+                width=width,
+                anchor="w"
             )
-            label.grid(row=0, column=idx, padx=10, pady=10, sticky="w")
+            label.grid(row=0, column=idx, padx=12, pady=12, sticky="w")
         
         # Customer items
         for customer in customers:
@@ -138,27 +142,31 @@ class CustomersView(ctk.CTkFrame):
     
     def create_customer_item(self, customer):
         """Create a customer item row"""
-        item_frame = ctk.CTkFrame(self.scroll_frame)
-        item_frame.pack(fill="x", padx=5, pady=5)
-        item_frame.grid_columnconfigure((0, 1, 2), weight=1)
+        # Define column widths (same as header)
+        column_widths = [250, 180, 250, 220]
+        
+        item_frame = ctk.CTkFrame(self.scroll_frame, corner_radius=6)
+        item_frame.pack(fill="x", padx=5, pady=4)
         
         # Name
         name_label = ctk.CTkLabel(
             item_frame,
             text=customer['name'],
             font=ctk.CTkFont(size=13, weight="bold"),
+            width=column_widths[0],
             anchor="w"
         )
-        name_label.grid(row=0, column=0, padx=10, pady=10, sticky="w")
+        name_label.grid(row=0, column=0, padx=12, pady=12, sticky="w")
         
         # Phone
         phone_label = ctk.CTkLabel(
             item_frame,
             text=customer['phone'],
             font=ctk.CTkFont(size=12),
+            width=column_widths[1],
             anchor="w"
         )
-        phone_label.grid(row=0, column=1, padx=10, pady=10, sticky="w")
+        phone_label.grid(row=0, column=1, padx=12, pady=12, sticky="w")
         
         # Email
         email_text = customer['email'] if customer['email'] else "N/A"
@@ -166,13 +174,14 @@ class CustomersView(ctk.CTkFrame):
             item_frame,
             text=email_text,
             font=ctk.CTkFont(size=12),
+            width=column_widths[2],
             anchor="w"
         )
-        email_label.grid(row=0, column=2, padx=10, pady=10, sticky="w")
+        email_label.grid(row=0, column=2, padx=12, pady=12, sticky="w")
         
         # Actions
         actions_frame = ctk.CTkFrame(item_frame, fg_color="transparent")
-        actions_frame.grid(row=0, column=3, padx=10, pady=10)
+        actions_frame.grid(row=0, column=3, padx=12, pady=8)
         
         view_btn = ctk.CTkButton(
             actions_frame,

@@ -1,5 +1,5 @@
 """
-Professional Billing View for Pipe Inventory & Billing System
+Professional Billing View for Ajantha plast & Sri Ambal Pipes
 """
 import customtkinter as ctk
 from tkinter import messagebox
@@ -8,6 +8,7 @@ from utils.pdf_generator import generate_invoice_pdf
 import config
 from datetime import datetime
 import os
+from utils.animations import AnimationHelper
 
 
 class BillingView(ctk.CTkFrame):
@@ -296,9 +297,12 @@ class BillingView(ctk.CTkFrame):
             self.create_product_card(product)
     
     def create_product_card(self, product):
-        """Create a professional product card"""
-        card = ctk.CTkFrame(self.products_scroll, fg_color=("white", "gray20"))
+        """Create a professional product card with hover effect"""
+        card = ctk.CTkFrame(self.products_scroll, fg_color=("white", "gray20"), corner_radius=8)
         card.pack(fill="x", padx=5, pady=8)
+        
+        # Add hover effect to card
+        self.add_product_card_hover(card)
         
         # Main content frame
         content_frame = ctk.CTkFrame(card, fg_color="transparent")
@@ -393,9 +397,40 @@ class BillingView(ctk.CTkFrame):
             command=lambda p=product, q=qty_entry: self.add_to_cart(p, q),
             height=32,
             width=80,
-            font=ctk.CTkFont(size=12, weight="bold")
+            font=ctk.CTkFont(size=12, weight="bold"),
+            corner_radius=6
         )
         add_btn.pack(side="left")
+        
+        # Add hover effect to button
+        self.add_button_hover(add_btn)
+    
+    def add_product_card_hover(self, card):
+        """Add hover effect to product card"""
+        original_fg = card.cget("fg_color")
+        
+        def on_enter(e):
+            if ctk.get_appearance_mode() == "Dark":
+                card.configure(fg_color=("gray92", "gray18"))
+            else:
+                card.configure(fg_color=("gray98", "gray22"))
+        
+        def on_leave(e):
+            card.configure(fg_color=original_fg)
+        
+        card.bind("<Enter>", on_enter)
+        card.bind("<Leave>", on_leave)
+    
+    def add_button_hover(self, button):
+        """Add hover effect to button"""
+        def on_enter(e):
+            button.configure(cursor="hand2")
+        
+        def on_leave(e):
+            button.configure(cursor="")
+        
+        button.bind("<Enter>", on_enter)
+        button.bind("<Leave>", on_leave)
     
     def add_to_cart(self, product, qty_entry):
         """Add item to cart"""
@@ -433,6 +468,10 @@ class BillingView(ctk.CTkFrame):
             }
             self.cart_items.append(cart_item)
             self.update_cart_display()
+            
+            # Flash effect when item added
+            AnimationHelper.flash_widget(qty_entry, color=("green", "lightgreen"), duration=300)
+            
             qty_entry.delete(0, 'end')
             qty_entry.insert(0, "1")
             
@@ -464,11 +503,14 @@ class BillingView(ctk.CTkFrame):
         total_items = sum(item['quantity'] for item in self.cart_items)
         self.cart_count_label.configure(text=f"({total_items} items)")
         
-        # Display cart items
+        # Display cart items with animation
         subtotal = 0
         for idx, item in enumerate(self.cart_items):
-            item_card = ctk.CTkFrame(self.cart_scroll, fg_color=("white", "gray20"))
+            item_card = ctk.CTkFrame(self.cart_scroll, fg_color=("white", "gray20"), corner_radius=6)
             item_card.pack(fill="x", padx=5, pady=5)
+            
+            # Animate cart item appearance
+            AnimationHelper.fade_in(item_card, duration=200, delay=idx * 30)
             
             content = ctk.CTkFrame(item_card, fg_color="transparent")
             content.pack(fill="both", expand=True, padx=12, pady=10)
@@ -482,16 +524,53 @@ class BillingView(ctk.CTkFrame):
             )
             name_label.pack(fill="x", pady=(0, 4))
             
-            # Quantity and price
-            qty_price = f"{item['quantity']} × {config.CURRENCY_SYMBOL}{item['unit_price']:.2f}"
+            # Quantity controls and price
+            qty_row = ctk.CTkFrame(content, fg_color="transparent")
+            qty_row.pack(fill="x", pady=(0, 4))
+            
+            # Decrease button
+            decrease_btn = ctk.CTkButton(
+                qty_row,
+                text="−",
+                command=lambda i=idx: self.decrease_quantity(i),
+                width=24,
+                height=24,
+                font=ctk.CTkFont(size=14, weight="bold"),
+                fg_color=("gray70", "gray30"),
+                hover_color=("gray60", "gray40")
+            )
+            decrease_btn.pack(side="left", padx=(0, 4))
+            
+            # Quantity display
             qty_label = ctk.CTkLabel(
-                content,
-                text=qty_price,
+                qty_row,
+                text=f"{item['quantity']}",
+                font=ctk.CTkFont(size=12, weight="bold"),
+                width=30
+            )
+            qty_label.pack(side="left", padx=2)
+            
+            # Increase button
+            increase_btn = ctk.CTkButton(
+                qty_row,
+                text="+",
+                command=lambda i=idx: self.increase_quantity(i),
+                width=24,
+                height=24,
+                font=ctk.CTkFont(size=14, weight="bold"),
+                fg_color=("gray70", "gray30"),
+                hover_color=("gray60", "gray40")
+            )
+            increase_btn.pack(side="left", padx=(4, 8))
+            
+            # Price per unit
+            price_label = ctk.CTkLabel(
+                qty_row,
+                text=f"× {config.CURRENCY_SYMBOL}{item['unit_price']:.2f}",
                 font=ctk.CTkFont(size=11),
-                anchor="w",
                 text_color="gray"
             )
-            qty_label.pack(fill="x", pady=(0, 4))
+            price_label.pack(side="left")
             
             # Bottom row: subtotal and remove button
             bottom_row = ctk.CTkFrame(content, fg_color="transparent")
@@ -534,6 +613,31 @@ class BillingView(ctk.CTkFrame):
         if 0 <= index < len(self.cart_items):
             self.cart_items.pop(index)
             self.update_cart_display()
+    
+    def increase_quantity(self, index):
+        """Increase quantity of cart item"""
+        if 0 <= index < len(self.cart_items):
+            item = self.cart_items[index]
+            # Check stock availability
+            product = next((p for p in self.all_products if p['id'] == item['pipe_id']), None)
+            if product and item['quantity'] < product['stock_quantity']:
+                item['quantity'] += 1
+                item['subtotal'] = item['quantity'] * item['unit_price']
+                self.update_cart_display()
+            else:
+                messagebox.showwarning("Stock Limit", "Cannot add more. Stock limit reached.")
+    
+    def decrease_quantity(self, index):
+        """Decrease quantity of cart item"""
+        if 0 <= index < len(self.cart_items):
+            item = self.cart_items[index]
+            if item['quantity'] > 1:
+                item['quantity'] -= 1
+                item['subtotal'] = item['quantity'] * item['unit_price']
+                self.update_cart_display()
+            else:
+                # If quantity is 1, remove the item instead
+                self.remove_from_cart(index)
     
     def clear_cart(self):
         """Clear all items from cart"""

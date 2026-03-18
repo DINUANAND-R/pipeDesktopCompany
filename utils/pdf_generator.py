@@ -1,5 +1,5 @@
 """
-Fixed PDF Invoice Generator for Pipe Inventory & Billing System
+Fixed PDF Invoice Generator for Ajantha plast & Sri Ambal Pipes
 """
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -367,3 +367,136 @@ def generate_invoice_pdf(invoice_data: dict, output_dir: str = "invoices") -> st
         import traceback
         traceback.print_exc()
         return ""
+
+
+def generate_quotation_pdf(quotation_data: dict, output_dir: str = "quotations") -> str:
+    """
+    Generate a professional PDF quotation document.
+    Returns: path to generated PDF file
+    """
+    try:
+        if not os.path.exists(output_dir):
+            os.makedirs(output_dir)
+
+        quotation_number = quotation_data.get('quotation_number', 'UNKNOWN')
+        filename = f"{quotation_number}.pdf"
+        output_path = os.path.join(output_dir, filename)
+
+        doc = SimpleDocTemplate(output_path, pagesize=A4,
+                                rightMargin=0.75*inch, leftMargin=0.75*inch,
+                                topMargin=0.75*inch, bottomMargin=0.75*inch)
+        styles = getSampleStyleSheet()
+        elements = []
+
+        # Company header
+        elements.append(Paragraph(config.COMPANY_NAME, ParagraphStyle(
+            'CompanyName', parent=styles['Heading1'], fontSize=20,
+            textColor=colors.HexColor('#1f4788'), alignment=TA_CENTER, spaceAfter=6)))
+        company_info = f"{config.COMPANY_ADDRESS}<br/>Phone: {config.COMPANY_PHONE} | Email: {config.COMPANY_EMAIL}"
+        elements.append(Paragraph(company_info, ParagraphStyle(
+            'CompanyInfo', parent=styles['Normal'], fontSize=9, alignment=TA_CENTER, spaceAfter=12)))
+
+        # Blue line
+        line = Table([['']], colWidths=[7*inch])
+        line.setStyle(TableStyle([('LINEABOVE', (0, 0), (-1, 0), 2, colors.HexColor('#1f4788'))]))
+        elements.append(line)
+        elements.append(Spacer(1, 0.2*inch))
+
+        # QUOTATION title
+        elements.append(Paragraph("QUOTATION", ParagraphStyle(
+            'QuoTitle', parent=styles['Heading2'], fontSize=16,
+            textColor=colors.HexColor('#1f4788'), alignment=TA_CENTER, spaceAfter=10)))
+        elements.append(Paragraph(f"Quotation #: {quotation_number}", styles['Normal']))
+        try:
+            q_date = datetime.fromisoformat(quotation_data.get('date', '')[:10])
+            date_str = q_date.strftime(config.DISPLAY_DATE_FORMAT)
+        except Exception:
+            date_str = datetime.now().strftime(config.DISPLAY_DATE_FORMAT)
+        elements.append(Paragraph(f"Date: {date_str}", styles['Normal']))
+        elements.append(Paragraph(f"Valid for: 30 days", styles['Normal']))
+        elements.append(Spacer(1, 0.3*inch))
+
+        # Customer details
+        elements.append(Paragraph("QUOTATION FOR:", ParagraphStyle(
+            'SecHeader', parent=styles['Normal'], fontSize=11,
+            textColor=colors.HexColor('#1f4788'), fontName='Helvetica-Bold', spaceAfter=6)))
+        cust_info = f"<b>{quotation_data.get('customer_name', 'N/A')}</b><br/>"
+        if quotation_data.get('customer_address'):
+            cust_info += f"{quotation_data['customer_address']}<br/>"
+        cust_info += f"Phone: {quotation_data.get('customer_phone', 'N/A')}"
+        elements.append(Paragraph(cust_info, styles['Normal']))
+        elements.append(Spacer(1, 0.3*inch))
+
+        # Items table
+        items = quotation_data.get('items', [])
+        table_data = [['S.No', 'Product', 'Type/Material', 'Qty', 'Unit Price', 'Amount']]
+        for idx, item in enumerate(items, 1):
+            subtotal = item.get('subtotal', item['quantity'] * item['price'])
+            table_data.append([
+                str(idx), item.get('pipe_name', 'N/A'),
+                f"{item.get('pipe_type', '')} / {item.get('material', '')}",
+                str(item['quantity']),
+                f"{config.CURRENCY_SYMBOL}{item['price']:.2f}",
+                f"{config.CURRENCY_SYMBOL}{subtotal:.2f}"
+            ])
+        table = Table(table_data, colWidths=[0.5*inch, 2*inch, 1.8*inch, 0.6*inch, 1*inch, 1.1*inch])
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f4788')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
+            ('TEXTCOLOR', (0, 1), (-1, -1), colors.black),
+            ('ALIGN', (3, 1), (3, -1), 'CENTER'),
+            ('ALIGN', (4, 1), (-1, -1), 'RIGHT'),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('TOPPADDING', (0, 1), (-1, -1), 8),
+            ('BOTTOMPADDING', (0, 1), (-1, -1), 8),
+            ('GRID', (0, 0), (-1, -1), 1, colors.grey),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ]))
+        elements.append(table)
+        elements.append(Spacer(1, 0.2*inch))
+
+        # Total
+        total_amount = quotation_data.get('total_amount', 0)
+        totals_data = [['Total Amount:', f"{config.CURRENCY_SYMBOL}{total_amount:.2f}"]]
+        totals_table = Table(totals_data, colWidths=[1.8*inch, 1.2*inch], hAlign='RIGHT')
+        totals_table.setStyle(TableStyle([
+            ('ALIGN', (0, 0), (0, -1), 'RIGHT'),
+            ('ALIGN', (1, 0), (1, -1), 'RIGHT'),
+            ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, -1), (-1, -1), 13),
+            ('LINEABOVE', (0, -1), (-1, -1), 2, colors.black),
+            ('TOPPADDING', (0, -1), (-1, -1), 8),
+        ]))
+        elements.append(totals_table)
+        elements.append(Spacer(1, 0.5*inch))
+
+        # Terms
+        elements.append(Paragraph("<b>Terms & Conditions:</b>", styles['Normal']))
+        elements.append(Paragraph(
+            "1. Prices are valid for 30 days from quotation date.<br/>"
+            "2. GST will be applicable as per government norms.<br/>"
+            "3. Delivery timelines will be confirmed upon order placement.<br/>"
+            "4. 50% advance payment required to confirm order.",
+            ParagraphStyle('Terms', parent=styles['Normal'], fontSize=8, spaceAfter=10)
+        ))
+
+        # Footer
+        elements.append(Spacer(1, 0.3*inch))
+        elements.append(Paragraph("<i>Thank you for your enquiry! We look forward to your order.</i>",
+                                   ParagraphStyle('Footer', parent=styles['Normal'], fontSize=9, alignment=TA_CENTER)))
+
+        doc.build(elements)
+        return output_path
+    except Exception as e:
+        print(f"Error generating quotation PDF: {e}")
+        import traceback
+        traceback.print_exc()
+        return ""
+
+

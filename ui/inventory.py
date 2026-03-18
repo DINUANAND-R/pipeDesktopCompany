@@ -1,5 +1,5 @@
 """
-Inventory Management View for Pipe Inventory & Billing System
+Inventory Management View for Ajantha plast & Sri Ambal Pipes
 """
 import customtkinter as ctk
 from tkinter import messagebox
@@ -7,6 +7,7 @@ from database.db_manager import DatabaseManager
 from utils.validators import validate_pipe_data
 from ui.enhanced_product_dialog import ProductDialog as PipeDialog
 import config
+from utils.animations import AnimationHelper
 
 
 class InventoryView(ctk.CTkFrame):
@@ -60,6 +61,10 @@ class InventoryView(ctk.CTkFrame):
             border_width=2
         )
         self.refresh_btn.pack(side="left", padx=5)
+        
+        # Add hover effects to buttons
+        self.add_button_hover(self.add_btn)
+        self.add_button_hover(self.refresh_btn)
         
         # Filter frame - new row for category and brand filters
         filter_frame = ctk.CTkFrame(self, fg_color="transparent")
@@ -201,27 +206,35 @@ class InventoryView(ctk.CTkFrame):
             no_items.pack(pady=40)
             return
         
-        # Create header row
-        header_frame = ctk.CTkFrame(self.scroll_frame, fg_color=("gray85", "gray20"))
+        # Create header row with fixed widths
+        header_frame = ctk.CTkFrame(self.scroll_frame, fg_color=("gray85", "gray20"), corner_radius=8)
         header_frame.pack(fill="x", padx=5, pady=(5, 10))
-        header_frame.grid_columnconfigure((0, 1, 2, 3, 4, 5, 6), weight=1)
         
+        # Define column widths for consistent alignment
+        column_widths = [250, 120, 150, 180, 100, 100, 160]
         headers = ["Name", "Category", "Type/Brand", "Specifications", "Price", "Stock", "Actions"]
-        for idx, header in enumerate(headers):
+        
+        # Configure columns for header frame
+        for idx, width in enumerate(column_widths):
+            header_frame.grid_columnconfigure(idx, weight=0, minsize=width)
+        
+        for idx, (header, width) in enumerate(zip(headers, column_widths)):
             label = ctk.CTkLabel(
                 header_frame,
                 text=header,
-                font=ctk.CTkFont(size=12, weight="bold")
+                font=ctk.CTkFont(size=12, weight="bold"),
+                width=width,
+                anchor="w"
             )
-            label.grid(row=0, column=idx, padx=10, pady=10, sticky="w")
+            label.grid(row=0, column=idx, padx=12, pady=12, sticky="w")
         
-        # Add pipe items
-        for pipe in pipes:
-            self.create_pipe_item(pipe)
+        # Add pipe items with animation
+        for idx, pipe in enumerate(pipes):
+            self.create_pipe_item(pipe, idx)
 
     
-    def create_pipe_item(self, pipe):
-        """Create a pipe item row"""
+    def create_pipe_item(self, pipe, index=0):
+        """Create a pipe item row with hover effect and fixed column widths"""
         # Determine stock status color
         stock_qty = pipe['stock_quantity']
         reorder_level = pipe['reorder_level']
@@ -233,18 +246,33 @@ class InventoryView(ctk.CTkFrame):
         else:
             stock_color = "green"
         
-        item_frame = ctk.CTkFrame(self.scroll_frame)
-        item_frame.pack(fill="x", padx=5, pady=5)
-        item_frame.grid_columnconfigure((0, 1, 2, 3, 4, 5), weight=1)
+        # Define column widths (same as header)
+        column_widths = [250, 120, 150, 180, 100, 100, 160]
+        
+        item_frame = ctk.CTkFrame(self.scroll_frame, corner_radius=6)
+        item_frame.pack(fill="x", padx=5, pady=4)
+        
+        # Configure columns for item frame
+        for idx, width in enumerate(column_widths):
+            item_frame.grid_columnconfigure(idx, weight=0, minsize=width)
+            
+        # Add hover effect
+        self.add_row_hover_effect(item_frame)
+        
+        # Animate row appearance
+        AnimationHelper.fade_in(item_frame, duration=250, delay=index * 30)
         
         # Name
         name_label = ctk.CTkLabel(
             item_frame,
             text=pipe['name'],
             font=ctk.CTkFont(size=13, weight="bold"),
-            anchor="w"
+            width=column_widths[0],
+            wraplength=230,
+            anchor="w",
+            justify="left"
         )
-        name_label.grid(row=0, column=0, padx=10, pady=10, sticky="w")
+        name_label.grid(row=0, column=0, padx=12, pady=12, sticky="w")
         
         # Category
         category = pipe.get('category', 'Pipes')
@@ -252,92 +280,128 @@ class InventoryView(ctk.CTkFrame):
             item_frame,
             text=category,
             font=ctk.CTkFont(size=11),
+            width=column_widths[1],
             anchor="w"
         )
-        category_label.grid(row=0, column=1, padx=10, pady=10, sticky="w")
+        category_label.grid(row=0, column=1, padx=12, pady=12, sticky="w")
         
         # Type and Brand
         type_brand = pipe['type']
         if pipe.get('brand'):
-            type_brand += f"\n{pipe['brand']}"
+            type_brand += f" • {pipe['brand']}"
         type_label = ctk.CTkLabel(
             item_frame,
             text=type_brand,
             font=ctk.CTkFont(size=11),
+            width=column_widths[2],
             anchor="w"
         )
-        type_label.grid(row=0, column=2, padx=10, pady=10, sticky="w")
+        type_label.grid(row=0, column=2, padx=12, pady=12, sticky="w")
         
         # Specifications - flexible based on product type
         specs_parts = []
         if pipe.get('diameter') and pipe['diameter'] > 0:
-            specs_parts.append(f"Ø {pipe['diameter']} mm")
+            specs_parts.append(f"Ø{pipe['diameter']}mm")
         if pipe.get('length') and pipe['length'] > 0:
-            specs_parts.append(f"L: {pipe['length']} m")
+            specs_parts.append(f"L:{pipe['length']}m")
         if pipe.get('material'):
             specs_parts.append(pipe['material'])
         
         # Add custom specifications if valid
         if pipe.get('specifications'):
             spec_text = pipe['specifications']
-            # If it looks like "Capacity: 1000 Liters", show it
             if "Capacity:" in spec_text:
-                 specs_parts.append(spec_text.split('\n')[0]) # Show first line/capacity
+                specs_parts.append(spec_text.split('\n')[0])
         
-        specs = "\n".join(specs_parts) if specs_parts else "-"
+        specs = " • ".join(specs_parts) if specs_parts else "-"
         specs_label = ctk.CTkLabel(
             item_frame,
             text=specs,
             font=ctk.CTkFont(size=11),
-            anchor="w"
+            width=column_widths[3],
+            wraplength=160,
+            anchor="w",
+            justify="left"
         )
-        specs_label.grid(row=0, column=3, padx=10, pady=10, sticky="w")
+        specs_label.grid(row=0, column=3, padx=12, pady=12, sticky="w")
         
         # Price
         price_label = ctk.CTkLabel(
             item_frame,
             text=f"{config.CURRENCY_SYMBOL}{pipe['unit_price']:,.2f}",
-            font=ctk.CTkFont(size=12),
+            font=ctk.CTkFont(size=12, weight="bold"),
+            width=column_widths[4],
             anchor="w"
         )
-        price_label.grid(row=0, column=4, padx=10, pady=10, sticky="w")
+        price_label.grid(row=0, column=4, padx=12, pady=12, sticky="w")
         
-        # Stock
-        stock_text = f"{stock_qty}\n(Reorder: {reorder_level})"
+        # Stock with better formatting
+        stock_text = f"{stock_qty} units"
         stock_label = ctk.CTkLabel(
             item_frame,
             text=stock_text,
-            font=ctk.CTkFont(size=11),
+            font=ctk.CTkFont(size=12, weight="bold"),
             text_color=stock_color,
+            width=column_widths[5],
             anchor="w"
         )
-        stock_label.grid(row=0, column=5, padx=10, pady=10, sticky="w")
+        stock_label.grid(row=0, column=5, padx=12, pady=12, sticky="w")
         
         # Actions
-        actions_frame = ctk.CTkFrame(item_frame, fg_color="transparent")
-        actions_frame.grid(row=0, column=6, padx=10, pady=10)
+        actions_frame = ctk.CTkFrame(item_frame, fg_color="transparent", width=column_widths[6])
+        actions_frame.grid(row=0, column=6, padx=12, pady=8, sticky="w")
+        actions_frame.pack_propagate(False) # Keep fixed width
         
         edit_btn = ctk.CTkButton(
             actions_frame,
-            text="✏️ Edit",
+            text="✏️",
             command=lambda p=pipe: self.show_edit_dialog(p),
-            width=70,
-            height=28,
-            font=ctk.CTkFont(size=11)
+            width=32,
+            height=32,
+            font=ctk.CTkFont(size=14),
+            corner_radius=6
         )
-        edit_btn.pack(side="left", padx=2)
+        edit_btn.pack(side="left", padx=3)
         
         delete_btn = ctk.CTkButton(
             actions_frame,
-            text="🗑️ Delete",
+            text="🗑️",
             command=lambda p=pipe: self.delete_pipe(p),
-            width=70,
-            height=28,
-            font=ctk.CTkFont(size=11),
-            fg_color="red",
-            hover_color="darkred"
+            width=32,
+            height=32,
+            font=ctk.CTkFont(size=14),
+            fg_color="#dc2626",
+            hover_color="#991b1b",
+            corner_radius=6
         )
-        delete_btn.pack(side="left", padx=2)
+        delete_btn.pack(side="left", padx=3)
+    
+    def add_row_hover_effect(self, row):
+        """Add hover effect to inventory row"""
+        original_fg = row.cget("fg_color")
+        
+        def on_enter(e):
+            if ctk.get_appearance_mode() == "Dark":
+                row.configure(fg_color=("gray92", "gray18"))
+            else:
+                row.configure(fg_color=("gray95", "gray22"))
+        
+        def on_leave(e):
+            row.configure(fg_color=original_fg)
+        
+        row.bind("<Enter>", on_enter)
+        row.bind("<Leave>", on_leave)
+    
+    def add_button_hover(self, button):
+        """Add hover effect to button"""
+        def on_enter(e):
+            button.configure(cursor="hand2")
+        
+        def on_leave(e):
+            button.configure(cursor="")
+        
+        button.bind("<Enter>", on_enter)
+        button.bind("<Leave>", on_leave)
 
     
     def show_add_dialog(self):

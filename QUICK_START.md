@@ -1,4 +1,4 @@
-# Quick Start Guide - Pipe Inventory & Billing System
+# Quick Start Guide - Ajantha plast & Sri Ambal Pipes
 
 ## 🚀 Getting Started
 
@@ -102,7 +102,7 @@ Edit `config.py` to customize:
 
 ```python
 # Company Information
-COMPANY_NAME = "Your Pipe Company"
+COMPANY_NAME = "Ajantha plast & Sri Ambal Pipes"
 COMPANY_ADDRESS = "123 Business Street, City, State, ZIP"
 COMPANY_PHONE = "+1 (555) 123-4567"
 COMPANY_EMAIL = "info@pipecompany.com"

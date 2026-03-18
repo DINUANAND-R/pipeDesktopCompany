@@ -1,4 +1,4 @@
-# Pipe Inventory & Billing Desktop Application
+# Ajantha plast & Sri Ambal Pipes Desktop Application
 
 A comprehensive standalone desktop application for pipe selling companies, featuring inventory management, customer management, billing system, and PDF invoice generation.
 

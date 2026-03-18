@@ -1,9 +1,10 @@
 """
-Main Application Window for Pipe Inventory & Billing System
+Main Application Window for Ajantha plast & Sri Ambal Pipes
 """
 import customtkinter as ctk
 from typing import Optional
 import config
+from utils.animations import AnimationHelper
 
 
 class MainWindow(ctk.CTk):
@@ -45,7 +46,7 @@ class MainWindow(ctk.CTk):
         """Create navigation sidebar"""
         self.sidebar = ctk.CTkFrame(self, width=200, corner_radius=0)
         self.sidebar.grid(row=0, column=0, sticky="nsew")
-        self.sidebar.grid_rowconfigure(7, weight=1)
+        self.sidebar.grid_rowconfigure(13, weight=1)
         
         # Logo/Title
         self.logo_label = ctk.CTkLabel(
@@ -64,56 +65,65 @@ class MainWindow(ctk.CTk):
         )
         self.version_label.grid(row=1, column=0, padx=20, pady=(0, 20))
         
-        # Navigation buttons
-        self.dashboard_btn = ctk.CTkButton(
-            self.sidebar,
-            text="📊 Dashboard",
-            command=lambda: self.show_view("dashboard"),
-            font=ctk.CTkFont(size=14),
-            height=40,
-            anchor="w"
-        )
-        self.dashboard_btn.grid(row=2, column=0, padx=20, pady=10, sticky="ew")
+        # Navigation buttons with enhanced styling
+        self.nav_buttons = []
         
-        self.inventory_btn = ctk.CTkButton(
-            self.sidebar,
-            text="📦 Inventory",
-            command=lambda: self.show_view("inventory"),
-            font=ctk.CTkFont(size=14),
-            height=40,
-            anchor="w"
+        self.dashboard_btn = self.create_nav_button(
+            "📊 Dashboard",
+            lambda: self.show_view("dashboard"),
+            2
         )
-        self.inventory_btn.grid(row=3, column=0, padx=20, pady=10, sticky="ew")
         
-        self.billing_btn = ctk.CTkButton(
-            self.sidebar,
-            text="🧾 Billing",
-            command=lambda: self.show_view("billing"),
-            font=ctk.CTkFont(size=14),
-            height=40,
-            anchor="w"
+        self.inventory_btn = self.create_nav_button(
+            "📦 Inventory",
+            lambda: self.show_view("inventory"),
+            3
         )
-        self.billing_btn.grid(row=4, column=0, padx=20, pady=10, sticky="ew")
         
-        self.customers_btn = ctk.CTkButton(
-            self.sidebar,
-            text="👥 Customers",
-            command=lambda: self.show_view("customers"),
-            font=ctk.CTkFont(size=14),
-            height=40,
-            anchor="w"
+        self.billing_btn = self.create_nav_button(
+            "🧾 Billing",
+            lambda: self.show_view("billing"),
+            4
         )
-        self.customers_btn.grid(row=5, column=0, padx=20, pady=10, sticky="ew")
         
-        self.reports_btn = ctk.CTkButton(
-            self.sidebar,
-            text="📈 Reports",
-            command=lambda: self.show_view("reports"),
-            font=ctk.CTkFont(size=14),
-            height=40,
-            anchor="w"
+        self.customers_btn = self.create_nav_button(
+            "👥 Customers",
+            lambda: self.show_view("customers"),
+            5
         )
-        self.reports_btn.grid(row=6, column=0, padx=20, pady=10, sticky="ew")
+        
+        self.reports_btn = self.create_nav_button(
+            "📈 Reports",
+            lambda: self.show_view("reports"),
+            6
+        )
+        
+        self.suppliers_btn = self.create_nav_button(
+            "🏗️ Suppliers",
+            lambda: self.show_view("suppliers"),
+            7
+        )
+        
+        self.production_btn = self.create_nav_button(
+            "🏭 Production",
+            lambda: self.show_view("production"),
+            8
+        )
+        
+        self.quotations_btn = self.create_nav_button(
+            "📄 Quotations",
+            lambda: self.show_view("quotations"),
+            10
+        )
+        
+        self.expenses_btn = self.create_nav_button(
+            "💸 Expenses",
+            lambda: self.show_view("expenses"),
+            12
+        )
+        
+        # Animate navigation buttons on startup
+        self.after(100, lambda: self.animate_nav_buttons())
         
         # Theme toggle button at bottom
         self.theme_btn = ctk.CTkButton(
@@ -125,13 +135,65 @@ class MainWindow(ctk.CTk):
             fg_color="transparent",
             border_width=2
         )
-        self.theme_btn.grid(row=8, column=0, padx=20, pady=(10, 20), sticky="ew")
+        self.theme_btn.grid(row=14, column=0, padx=20, pady=(10, 20), sticky="ew")
         
+    def create_nav_button(self, text, command, row):
+        """Create a navigation button with hover effects"""
+        btn = ctk.CTkButton(
+            self.sidebar,
+            text=text,
+            command=command,
+            font=ctk.CTkFont(size=14),
+            height=40,
+            anchor="w",
+            corner_radius=8
+        )
+        btn.grid(row=row, column=0, padx=20, pady=10, sticky="ew")
+        
+        # Add hover effect
+        self.add_button_hover_effect(btn)
+        self.nav_buttons.append(btn)
+        
+        return btn
+    
+    def add_button_hover_effect(self, button):
+        """Add smooth hover effect to a button"""
+        original_fg = button.cget("fg_color")
+        
+        def on_enter(e):
+            button.configure(cursor="hand2")
+            # Slightly lighter/darker on hover
+            if ctk.get_appearance_mode() == "Dark":
+                button.configure(fg_color=("gray30", "gray25"))
+            else:
+                button.configure(fg_color=("gray75", "gray30"))
+        
+        def on_leave(e):
+            button.configure(cursor="")
+            button.configure(fg_color=original_fg)
+        
+        button.bind("<Enter>", on_enter)
+        button.bind("<Leave>", on_leave)
+    
+    def animate_nav_buttons(self):
+        """Animate navigation buttons with staggered fade-in"""
+        for i, btn in enumerate(self.nav_buttons):
+            delay = i * 50  # 50ms between each button
+            AnimationHelper.fade_in(btn, duration=300, delay=delay)
+    
     def toggle_theme(self):
-        """Toggle between light and dark theme"""
+        """Toggle between light and dark theme with smooth transition"""
         current_mode = ctk.get_appearance_mode()
         new_mode = "Light" if current_mode == "Dark" else "Dark"
-        ctk.set_appearance_mode(new_mode)
+        
+        # Flash effect during transition
+        self.theme_btn.configure(text="🌓 Switching...")
+        
+        def complete_toggle():
+            ctk.set_appearance_mode(new_mode)
+            self.theme_btn.configure(text="🌓 Toggle Theme")
+        
+        self.after(150, complete_toggle)
         
     def show_view(self, view_name: str):
         """Switch to a different view"""
@@ -170,6 +232,18 @@ class MainWindow(ctk.CTk):
             elif view_name == "reports":
                 from ui.reports import ReportsView
                 self.views[view_name] = ReportsView(self.main_frame)
+            elif view_name == "suppliers":
+                from ui.suppliers import SuppliersView
+                self.views[view_name] = SuppliersView(self.main_frame)
+            elif view_name == "production":
+                from ui.production import ProductionView
+                self.views[view_name] = ProductionView(self.main_frame)
+            elif view_name == "quotations":
+                from ui.quotations import QuotationsView
+                self.views[view_name] = QuotationsView(self.main_frame)
+            elif view_name == "expenses":
+                from ui.expenses import ExpensesView
+                self.views[view_name] = ExpensesView(self.main_frame)
         except Exception as e:
             print(f"Error loading view {view_name}: {e}")
             # Show error message

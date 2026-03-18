@@ -1,5 +1,5 @@
 """
-Main Entry Point for Pipe Inventory & Billing System
+Main Entry Point for Ajantha plast & Sri Ambal Pipes
 """
 import customtkinter as ctk
 from database.db_manager import DatabaseManager
@@ -9,7 +9,7 @@ import config
 
 def initialize_application():
     """Initialize the application"""
-    print("Initializing Pipe Inventory & Billing System...")
+    print("Initializing Ajantha plast & Sri Ambal Pipes...")
     
     # Initialize database
     print("Setting up database...")

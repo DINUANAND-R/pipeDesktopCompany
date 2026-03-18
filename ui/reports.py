@@ -1,5 +1,5 @@
 """
-Reports View for Pipe Inventory & Billing System
+Reports View for Ajantha plast & Sri Ambal Pipes
 """
 import customtkinter as ctk
 from tkinter import messagebox
